@@ -19,7 +19,7 @@ public class TowerActivity extends Activity {
     }
 
     @Override protected void onPause() {
-        site.paused = !site.finished();
+        site.pauseGame();
         super.onPause();
     }
 
@@ -58,6 +58,25 @@ public class TowerActivity extends Activity {
             perfect = save.getInt("perfect", 0);
             centers[0] = 90;
             for (int i = 1; i <= count; i++) centers[i] = save.getInt("floor" + i, 90);
+            setFocusable(true);
+            setOnClickListener(view -> primaryAction());
+            setOnLongClickListener(view -> pauseGame());
+            describeControls();
+        }
+
+        void describeControls() {
+            String action = paused ? "Resume" : finished() ? "Next level" : "Drop floor";
+            setLongClickable(!paused && !finished());
+            setContentDescription("Level " + level + ", " + count + " of " + goal()
+                + " floors. " + action + (isLongClickable() ? ". Long press to pause" : ""));
+        }
+
+        boolean pauseGame() {
+            if (finished() || paused) return false;
+            paused = true;
+            describeControls();
+            invalidate();
+            return true;
         }
 
         int goal() { return Math.min(12, level + 4); }
@@ -81,24 +100,31 @@ public class TowerActivity extends Activity {
         @Override public boolean onTouchEvent(MotionEvent event) {
             if (event.getAction() != MotionEvent.ACTION_DOWN) return true;
             float y = event.getY() * height / getHeight();
-            if (paused) {
-                if (y >= height - 48) paused = false;
-            } else if (finished()) {
-                if (y >= height - 48) {
-                    level++;
-                    count = perfect = 0;
-                    cooldown = time = 0;
-                    checkpoint();
-                }
+            if (paused || finished()) {
+                if (y >= height - 48) performClick();
             } else if (y < 44 && event.getX() > getWidth() * .79) {
-                paused = true;
+                pauseGame();
+            } else {
+                performClick();
+            }
+            return true;
+        }
+
+        void primaryAction() {
+            if (paused) {
+                paused = false;
+            } else if (finished()) {
+                level++;
+                count = perfect = 0;
+                cooldown = time = 0;
+                checkpoint();
             } else if (!dropping && cooldown <= 0) {
                 dropX = craneX();
                 fall = 0;
                 dropping = true;
             }
+            describeControls();
             invalidate();
-            return true;
         }
 
         void update(float dt) {
@@ -124,6 +150,7 @@ public class TowerActivity extends Activity {
             }
             centers[++count] = dropX;
             checkpoint();
+            describeControls();
         }
 
         void box(int x, int y, int w, int h, int color) {
